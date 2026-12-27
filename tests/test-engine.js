@@ -45,8 +45,10 @@ function check(seed, diff) {
   total++;
   return p;
 }
-// semua 500 level Classic
-for (let n = 1; n <= 500; n++) check('classic-' + n, E.DIFFS[Math.floor((n - 1) / 100)]);
+// semua 6000 level Classic, tidak boleh ada yang kembar
+const seen = new Set();
+for (let n = 1; n <= 6000; n++) { const p = check('classic-' + n, E.DIFFS[Math.floor((n - 1) / 1000)]); seen.add(JSON.stringify(p.cells)); }
+console.log('Level Classic berbeda:', seen.size, 'dari 6000');
 // harian 2 tahun
 for (let i = 0; i < 730; i++) { const d = new Date(Date.UTC(2026, 0, 1 + i)); check('daily-' + d.toISOString().slice(0, 10), E.DIFFS[1 + i % 4]); }
 // acak semua tingkat

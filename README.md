@@ -51,7 +51,7 @@ Catatan: skor dikirim dari perangkat pemain sehingga bisa dimanipulasi; jangan d
 - × dan ÷ dihitung sebelum + dan −. Hasil bagi selalu bulat.
 - Setiap angka pilihan dipakai tepat satu kali; setiap puzzle hanya punya satu solusi.
 - Bintang 3: tanpa hint dan maksimal 1 salah; 2: maksimal 1 hint dan 3 salah.
-- Classic: 500 level (Beginner–Expert, masing-masing 100). Master ada di Endless, Duel, Lawan Waktu, Latihan.
+- Classic: 6.000 level (Beginner–Master, masing-masing 1.000).
 
 ## Pengujian
 ```

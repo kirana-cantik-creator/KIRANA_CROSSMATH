@@ -1,7 +1,7 @@
 /* Semua halaman, navigasi, dan dialog. (c) KIRANA CANTIK */
 'use strict';
 const UI = (() => {
-  let screen = 'splash', params = {}, stack = [], confirmFn = null, cal = null, pickDiff = 'easy', pickAi = 'normal', mapCat = null, onbStep = 0, boardRows = null, boardErr = '';
+  let screen = 'splash', params = {}, stack = [], confirmFn = null, cal = null, pickDiff = 'easy', pickAi = 'normal', mapCat = null, mapPage = null, onbStep = 0, boardRows = null, boardErr = '';
   const NAV = () => [['home', '🏠', t('Beranda', 'Home')], ['levels', '🗺️', 'Level'], ['daily', '📅', t('Tantangan', 'Challenge')], ['stats', '📊', t('Statistik', 'Stats')], ['profile', '👤', t('Profil', 'Profile')]];
   const AVATARS = ['mascot', '🌸', '🦋', '🐱', '🐰', '🌙', '⭐', '🚀'];
   const avatar = (a, cls) => a === 'mascot' ? `<img class="ava ${cls || ''}" src="assets/mascot.png" alt="">` : `<span class="ava ${cls || ''}">${esc(a)}</span>`;
@@ -10,9 +10,9 @@ const UI = (() => {
   const chips = (act, items, cur) => `<div class="chips">${items.map(([v, l]) => `<button class="chip${String(v) === String(cur) ? ' on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const bar = (v, max) => `<div class="prog"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>`;
   const diffChips = () => chips('diff', Engine.DIFFS.map(d => [d, DIFF_ICON[d] + ' ' + DIFF_NAMES[d]]), pickDiff);
-  const catDiff = n => Engine.DIFFS[Math.floor((n - 1) / 100)];
-  const nextClassic = c => { let n = c * 100 + 1; while (n < c * 100 + 100 && S.classic[n]) n++; return n; };
-  const nextOverall = () => { let n = 1; while (n < 500 && S.classic[n]) n++; return n; };
+  const catDiff = n => Engine.DIFFS[Math.floor((n - 1) / PER_CAT)];
+  const nextClassic = c => { let n = c * PER_CAT + 1; while (n < (c + 1) * PER_CAT && S.classic[n]) n++; return n; };
+  const nextOverall = () => { let n = 1; while (n < TOTAL && S.classic[n]) n++; return n; };
 
   const views = {
     splash: () => `<div class="splash"><img src="assets/logo.png" alt="KIRANA CROSSMATH"><div class="prog load"><i></i></div><p>© KIRANA CANTIK</p></div>`,
@@ -41,22 +41,26 @@ const UI = (() => {
           <button data-act="chest"><span>🧰</span>${t('Peti', 'Chest')} ×${S.chests}</button>
           <button data-act="open" data-v="achievements"><span>🏅</span>${t('Medali', 'Medals')}</button></div>
         <h3>${t('Pilih Mode', 'Choose a Mode')}</h3><div class="modes">
-          ${card('nav', '🗺️', 'Classic', '500 level', 'levels')}${card('nav', '📅', t('Harian', 'Daily'), `🔥 ${Meta.liveStreak(S.dailyStreak)} ${t('hari', 'days')}`, 'daily')}
+          ${card('nav', '🗺️', 'Classic', '6.000 level', 'levels')}${card('nav', '📅', t('Harian', 'Daily'), `🔥 ${Meta.liveStreak(S.dailyStreak)} ${t('hari', 'days')}`, 'daily')}
           ${card('open', '♾️', 'Endless', t('3 nyawa', '3 lives'), 'endless')}${card('open', '⚔️', t('Duel AI', 'AI Duel'), t('Adu cepat', 'Race it'), 'duel')}
           ${card('open', '⏱️', t('Lawan Waktu', 'Time Attack'), t('Kejar waktu', 'Beat the clock'), 'time')}${card('open', '📝', t('Latihan', 'Practice'), t('Bebas salah', 'No penalty'), 'practice')}
         </div>${btn('tutorial', '❔ Tutorial', 'ghostbtn')}<p class="copy">© ${new Date().getFullYear()} KIRANA CANTIK</p></div>`;
     },
     levels() {
-      if (mapCat === null) mapCat = Math.floor((nextOverall() - 1) / 100);
-      const open = nextClassic(mapCat);
-      const stars = Object.keys(S.classic).filter(k => catDiff(+k) === Engine.DIFFS[mapCat]);
+      if (mapCat === null) mapCat = Math.floor((nextOverall() - 1) / PER_CAT);
+      const open = nextClassic(mapCat), base = mapCat * PER_CAT;
+      if (mapPage === null) mapPage = Math.floor((open - base - 1) / 100);
+      const done = Object.keys(S.classic).filter(k => catDiff(+k) === Engine.DIFFS[mapCat]).length;
       let grid = '';
       for (let i = 1; i <= 100; i++) {
-        const n = mapCat * 100 + i, s = S.classic[n], ok = s || n <= open;
+        const n = base + mapPage * 100 + i, s = S.classic[n], ok = s || n <= open;
         grid += `<button class="lvl${s ? ' done' : ''}${n === open && !s ? ' cur' : ''}" data-act="classic" data-v="${n}" ${ok ? '' : 'disabled'}>${ok ? n : '🔒'}<small>${s ? '★'.repeat(s) + '☆'.repeat(3 - s) : ''}</small></button>`;
       }
-      return head(t('Peta Level', 'Level Map')) + `<div class="scroll">${chips('cat', Engine.DIFFS.slice(0, 5).map((d, i) => [i, DIFF_ICON[d] + ' ' + DIFF_NAMES[d]]), mapCat)}
-        <p class="muted">${stars.length}/100 ${t('selesai', 'done')}. ${t('Tingkat Master tersedia di Endless, Duel, Waktu, dan Latihan.', 'Master is available in Endless, Duel, Time and Practice.')}</p><div class="map">${grid}</div></div>`;
+      const arrow = (d, label, off) => `<button class="icon" data-act="page" data-v="${d}" ${off ? 'disabled' : ''}>${label}</button>`;
+      return head(t('Peta Level', 'Level Map')) + `<div class="scroll">${chips('cat', Engine.DIFFS.map((d, i) => [i, DIFF_ICON[d] + ' ' + DIFF_NAMES[d]]), mapCat)}
+        <p class="muted">${done}/${PER_CAT} ${t('selesai', 'done')}</p>
+        <div class="calhead">${arrow(-10, '«', mapPage === 0)}${arrow(-1, '‹', mapPage === 0)}<b>Level ${base + mapPage * 100 + 1}–${base + mapPage * 100 + 100}</b>${arrow(1, '›', mapPage === 9)}${arrow(10, '»', mapPage === 9)}</div>
+        <div class="map">${grid}</div></div>`;
     },
     daily() {
       const now = new Date();
@@ -144,7 +148,7 @@ const UI = (() => {
         ${onoff('sfx', t('Suara', 'Sound'))}${onoff('music', t('Musik', 'Music'))}${onoff('autoCheck', 'Auto Check')}
         ${row(t('Akun & Cloud (opsional)', 'Account & Cloud (optional)'), acc)}
         ${btn('tutorial', '❔ ' + t('Ulangi tutorial', 'Replay tutorial'), 'soft')}${btn('reset', '🗑 ' + t('Reset progres', 'Reset progress'), 'danger')}
-        <p class="copy">KIRANA CROSSMATH v1.0<br>Developer & © KIRANA CANTIK</p></div>`;
+        <p class="copy">KIRANA CROSSMATH v1.1<br>Developer & © KIRANA CANTIK</p></div>`;
     }
   };
   function setup(icon, name, desc, extra) {
@@ -211,7 +215,7 @@ const UI = (() => {
       particles(['■', '●', '▲', '★', '+', '×'], 70, 'confetti'); if (r.coins) particles(['🪙'], 12, 'coinfx');
       const nextBtn = r.tutorial ? btn('home', t('Mulai Bermain', 'Start Playing'), 'big')
         : r.mode === 'endless' ? btn('next', t('Puzzle Berikutnya', 'Next Puzzle'), 'big')
-          : r.mode === 'classic' && r.key < 500 ? btn('classic', 'Level ' + (r.key + 1), 'big', `data-v="${r.key + 1}"`)
+          : r.mode === 'classic' && r.key < TOTAL ? btn('classic', 'Level ' + (r.key + 1), 'big', `data-v="${r.key + 1}"`)
             : r.mode === 'daily' ? btn('home', t('Selesai', 'Done'), 'big') : btn('again', t('Puzzle Baru', 'New Puzzle'), 'big');
       body = `<img class="win" src="assets/mascot.png" alt=""><h2>${r.mode === 'duel' ? t('Kamu Menang Duel!', 'You Won the Duel!') : t('Hebat! Level Selesai', 'Great! Puzzle Solved')}</h2>
         ${r.stars ? `<div class="stars">${[1, 2, 3].map(i => `<span class="${i <= r.stars ? 'on' : ''}" style="animation-delay:${i * .25}s">★</span>`).join('')}</div>` : ''}
@@ -239,7 +243,7 @@ const UI = (() => {
   }
 
   const acts = {
-    nav: v => { stack = []; go(v); },
+    nav: v => { stack = []; mapPage = null; go(v); },
     open: v => { go(v, true); if (v === 'board' && Online.enabled) loadBoard(); },
     back: () => back(),
     home: () => { closeModal(); stack = []; go('home'); },
@@ -247,7 +251,8 @@ const UI = (() => {
     skip: () => { S.onboarded = true; save(); go('home'); },
     tutorial: () => play({ mode: 'tutorial', diff: 'beginner', key: 'tutorial', restart: true }),
     classic: v => play({ mode: 'classic', diff: catDiff(+v), key: +v }),
-    cat: v => { mapCat = +v; render(); },
+    cat: v => { mapCat = +v; mapPage = null; render(); },
+    page: v => { mapPage = Math.max(0, Math.min(PER_CAT / 100 - 1, mapPage + +v)); render(); },
     day: v => { cal.d = v; render(); },
     month: v => { const d = new Date(cal.y, cal.m + +v, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); render(); },
     playdaily: () => play({ mode: 'daily', diff: dailyDiff(cal.d), key: cal.d }),
@@ -269,7 +274,7 @@ const UI = (() => {
     },
     reset: () => confirm(t('Reset semua progres?', 'Reset all progress?'), t('Level, koin, statistik, dan medali di perangkat ini akan dihapus permanen.', 'Levels, coins, stats and medals on this device will be permanently deleted.'), () => {
       const keep = {}; SETTING_KEYS.forEach(k => { keep[k] = S[k]; });
-      S = Object.assign(DEFAULTS(), keep); save(); cal = null; mapCat = null; stack = []; go('home'); toast(t('Progres direset', 'Progress reset'));
+      S = Object.assign(DEFAULTS(), keep); save(); cal = null; mapCat = null; mapPage = null; stack = []; go('home'); toast(t('Progres direset', 'Progress reset'));
     }),
     signin: () => { const e = $('#email').value.trim(), p = $('#pass').value; cloud(() => Online.signIn(e, p), t('Berhasil masuk', 'Signed in')); },
     signup: () => { const e = $('#email').value.trim(), p = $('#pass').value; cloud(() => Online.signUp(e, p), t('Akun dibuat', 'Account created')); },

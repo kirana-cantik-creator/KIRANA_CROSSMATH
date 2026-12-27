@@ -5,7 +5,7 @@ const DEFAULTS = () => ({
   lang: 'id', theme: 'pink', mode: 'light', numSize: 1, sfx: true, music: false, divSym: '÷', autoCheck: true,
   name: 'Pemain', avatar: 'mascot', onboarded: false, tutorialDone: false,
   coins: 50, xp: 0, hints: 3, chests: 0, winCounter: 0,
-  classic: {}, daily: {}, dailyStreak: { n: 0, last: '', best: 0 }, playStreak: { n: 0, last: '', best: 0 },
+  levelsV: 2, classic: {}, daily: {}, dailyStreak: { n: 0, last: '', best: 0 }, playStreak: { n: 0, last: '', best: 0 },
   login: { last: '', day: 0 },
   missions: { dayKey: '', day: {}, dayClaimed: [], weekKey: '', week: {}, weekClaimed: [] },
   ach: {},
@@ -25,8 +25,20 @@ function merge(def, src) {
   }
   return def;
 }
+/* data lama (100 level per tingkat) dipindah ke penomoran 1.000 level per tingkat */
+function load(data) {
+  const s = merge(DEFAULTS(), data);
+  if (data && !data.levelsV) {
+    const conv = n => Math.floor((n - 1) / 100) * PER_CAT + (n - 1) % 100 + 1;
+    s.classic = Object.fromEntries(Object.entries(s.classic).map(([n, v]) => [conv(+n), v]));
+    if (s.saves.classic) s.saves.classic.key = conv(s.saves.classic.key);
+    s.history.forEach(h => { if (h.m === 'classic') h.k = conv(+h.k); });
+  }
+  return s;
+}
+const PER_CAT = 1000, TOTAL = PER_CAT * 6;
 let S = DEFAULTS();
-try { S = merge(S, JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* data rusak / storage diblokir */ }
+try { S = load(JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* data rusak / storage diblokir */ }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* penuh atau diblokir */ } }
 
 const t = (id, en) => S.lang === 'en' ? en : id;

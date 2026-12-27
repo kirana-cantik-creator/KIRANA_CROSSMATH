@@ -72,6 +72,8 @@ const Meta = (() => {
     ['daily7', '📅', t('Rajin Harian', 'Daily Regular'), t('7 tantangan harian', '7 daily challenges'), () => [Object.keys(S.daily).length, 7]],
     ['c100', '🗺️', t('Penjelajah', 'Explorer'), t('100 level Classic', '100 Classic levels'), () => [classicDone(), 100]],
     ['c500', '🏰', t('Penakluk Classic', 'Classic Conqueror'), t('500 level Classic', '500 Classic levels'), () => [classicDone(), 500]],
+    ['c2000', '🚀', t('Penjelajah Jauh', 'Far Explorer'), t('2000 level Classic', '2000 Classic levels'), () => [classicDone(), 2000]],
+    ['c6000', '🌌', t('Tamat Semua', 'Completed All'), t('6000 level Classic', '6000 Classic levels'), () => [classicDone(), 6000]],
     ['pure', '💡', t('Tanpa Bantuan', 'No Help Needed'), t('10 menang tanpa hint', '10 wins without hints'), () => [S.stats.noHint, 10]],
     ['end10', '♾️', t('Tak Terhentikan', 'Unstoppable'), t('10 puzzle satu Endless', '10 puzzles in one Endless run'), () => [S.stats.bestEndless, 10]],
     ['duel5', '⚔️', t('Juara Duel', 'Duel Champion'), t('Menang 5 duel', 'Win 5 duels'), () => [mode('duel'), 5]],

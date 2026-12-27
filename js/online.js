@@ -46,7 +46,7 @@ const Online = (() => {
       const rows = await call('/rest/v1/saves?select=data&user_id=eq.' + S.account.uid, { auth: true });
       if (!rows.length) throw new Error(t('Belum ada data di cloud', 'No cloud data yet'));
       const account = S.account;
-      S = merge(DEFAULTS(), rows[0].data); S.account = account; save();
+      S = load(rows[0].data); S.account = account; save();
     }
   };
 })();

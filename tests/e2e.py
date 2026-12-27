@@ -71,6 +71,10 @@ with sync_playwright() as pw:
     act(pg, 'back'); act(pg, 'nav', 'stats'); act(pg, 'open', 'board'); shot(pg, '09-board'); act(pg, 'back')
     act(pg, 'nav', 'home'); act(pg, 'login'); act(pg, 'close'); act(pg, 'chest')
 
+    # peta level dan migrasi data lama
+    act(pg, 'nav', 'levels'); act(pg, 'cat', 5); assert pg.locator('[data-act="classic"]').first.get_attribute('data-v') == '5001'
+    act(pg, 'page', 10); assert pg.locator('[data-act="classic"]').first.get_attribute('data-v') == '5901'; shot(pg, '17-levels')
+    assert state(pg, "Object.keys(load({classic:{1:3,101:2,500:1}}).classic).join()") == '1,1001,4100'
     # harian
     act(pg, 'nav', 'daily'); act(pg, 'playdaily'); fill(pg); pg.wait_for_selector('#modal.result'); act(pg, 'home')
     assert state(pg, 'S.dailyStreak.n') == 1
