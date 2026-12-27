@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.kiranacantik.crossmath'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.kiranacantik.crossmath'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    sourceSets { main { assets.srcDirs = [layout.buildDirectory.dir('web').get().asFile] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// Salin berkas game dari akar repo ke dalam APK, jadi cukup satu sumber kode.
+tasks.register('copyWeb', Sync) {
+    from(rootProject.file('..')) { include 'index.html', 'manifest.webmanifest', 'css/**', 'js/**', 'assets/**' }
+    into layout.buildDirectory.dir('web')
+}
+preBuild.dependsOn 'copyWeb'
+
+dependencies { implementation 'androidx.webkit:webkit:1.11.0' }
