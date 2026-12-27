@@ -1,0 +1,47 @@
+name: Ekstrak ZIP dan Build APK
+on:
+  push:
+    branches: [main]
+    paths: ['*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak ZIP ke root
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "Tidak ada ZIP, lanjut build."; exit 0; fi
+          if [ ${#zips[@]} -gt 1 ]; then echo "Sisakan satu ZIP saja di root."; exit 1; fi
+          [ -f js/config.js ] && cp js/config.js /tmp/config.js
+          unzip -o "${zips[0]}" -x '.github/*'
+          [ -f /tmp/config.js ] && cp /tmp/config.js js/config.js
+          rm "${zips[0]}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Ekstrak ZIP ke root"
+          git push
+
+      - name: Perbarui GitHub Pages
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: node tests/test-engine.js
+      - run: gradle -p android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KIRANA-CROSSMATH-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
