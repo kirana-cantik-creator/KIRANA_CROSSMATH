@@ -1,9 +1,9 @@
 /* Papan permainan dan semua mode. (c) KIRANA CANTIK */
 'use strict';
 const Game = (() => {
-  let G = null, sel = null, selCell = null, notesMode = false, drag = null, ticker = null, lastTick = 0, saveAcc = 0;
+  let G = null, sel = null, selCell = null, draft = '', notesMode = false, drag = null, ticker = null, lastTick = 0, saveAcc = 0;
   const COINS = [10, 15, 20, 30, 40, 60], XP = [20, 30, 45, 65, 90, 120];
-  const AI_SPEED = { santai: 14, normal: 9, jago: 5.5 };
+  const AI_SPEED = { santai: 30, normal: 20, jago: 12 };
   const sym = o => o === '*' ? '×' : o === '/' ? S.divSym : o === '-' ? '−' : o;
 
   function tutorialPuzzle() {
@@ -28,7 +28,7 @@ const Game = (() => {
     if (g.mode === 'classic') seed = 'classic-' + g.key;
     if (g.mode === 'daily') seed = 'daily-' + g.key;
     g.puzzle = g.mode === 'tutorial' ? tutorialPuzzle() : Engine.generate(seed, g.diff);
-    Object.assign(g, { place: {}, notes: {}, locked: {}, undo: [], redo: [], time: 0, mistakes: 0, hints: 0, counted: [], solutionUsed: false, done: false });
+    Object.assign(g, { place: {}, notes: {}, locked: {}, undo: [], redo: [], time: 0, mistakes: 0, hints: 0, counted: [], showBank: false, solutionUsed: false, done: false });
     if (g.mode === 'time') g.limit = g.puzzle.bank.length * Engine.LEVELS[g.diff].spb;
     if (g.mode === 'duel') {
       const level = (opts && opts.ai) || (g.ai && g.ai.level) || 'normal';
@@ -40,20 +40,26 @@ const Game = (() => {
   const aiDelay = g => AI_SPEED[g.ai.level] * [.8, .9, 1, 1.2, 1.4, 1.6][Engine.DIFFS.indexOf(g.diff)] * (.7 + Math.random() * .6);
 
   function open(g) {
-    G = g; sel = selCell = null; notesMode = false;
+    G = g; sel = selCell = null; draft = ''; notesMode = false;
     if (g.mode !== 'tutorial') S.saves[g.mode] = g;
     save();
     UI.go('game');
   }
   function persist() { if (G && G.mode !== 'tutorial') save(); }
 
-  const valOf = i => { const c = G.puzzle.cells[i]; return c.blank ? (G.place[i] === undefined ? null : G.puzzle.bank[G.place[i]]) : c.v; };
+  const valOf = i => { const c = G.puzzle.cells[i]; return c.blank ? (G.place[i] === undefined ? null : G.place[i]) : c.v; };
   function status(e) {
     const v = e.nums.map(valOf);
     if (v.some(x => x === null)) return '';
     return Engine.eqHolds(v, e.ops) ? 'ok' : 'bad';
   }
-  const usedTiles = () => new Set(Object.values(G.place));
+  const maxNum = () => Engine.LEVELS[G.diff].max;
+  /* pilihan angka (bantuan) yang sudah terpakai */
+  function usedTiles() {
+    const vals = Object.values(G.place), used = new Set();
+    G.puzzle.bank.forEach((v, k) => { const j = vals.indexOf(v); if (j >= 0) { used.add(k); vals.splice(j, 1); } });
+    return used;
+  }
 
   /* ---------- tampilan ---------- */
   function title() {
@@ -74,9 +80,9 @@ const Game = (() => {
       <div class="boardwrap" id="wrap"><div id="board"></div></div>
       <div class="controls">
         <div class="tools">${tool('undo', '↶', 'Undo', 'id="bUndo"')}${tool('redo', '↷', 'Redo', 'id="bRedo"')}${tool('notes', '✏️', t('Catatan', 'Notes'), 'id="bNotes"')}
-          ${duel || tut ? '' : tool('hint', '💡', 'Hint <i id="hintN"></i>')}${tool('check', S.autoCheck ? '✅' : '🔍', S.autoCheck ? 'Auto' : t('Periksa', 'Check'), 'id="bCheck"')}
-          ${duel || tut ? '' : tool('solution', '🔑', t('Solusi', 'Solution'))}</div>
+          ${duel || tut ? '' : tool('help', '💡', t('Bantuan', 'Help'))}</div>
         <div id="bank"></div>
+        <div id="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => `<button class="key" data-act="key" data-v="${d}">${d}</button>`).join('')}<button class="key alt" data-act="key" data-v="del" aria-label="${t('Hapus', 'Delete')}">⌫</button><button class="key ok" data-act="key" data-v="ok">✔ OK</button></div>
       </div></div>`;
   }
   function fit() {
@@ -92,25 +98,24 @@ const Game = (() => {
     const p = G.puzzle, st = p.eqs.map(status), visible = S.autoCheck || showCheck || G.done || G.mode === 'endless';
     const cls = p.cells.map(() => '');
     if (visible) p.eqs.forEach((e, k) => { if (st[k]) e.all.forEach(i => { if (!cls[i].includes('bad')) cls[i] = st[k]; }); });
-    const tutCell = G.mode === 'tutorial' ? (G.place[2] === undefined || valOf(2) !== 4 ? 2 : 6) : -1;
+    const tutCell = G.mode === 'tutorial' ? (valOf(2) !== 4 ? 2 : 6) : -1;
     const b = $('#board');
     b.style.gridTemplateColumns = `repeat(${p.cols},var(--cell))`;
     b.style.gridTemplateRows = `repeat(${p.rows},var(--cell))`;
     b.innerHTML = p.cells.map((c, i) => {
       const pos = `style="grid-area:${c.r + 1}/${c.c + 1}"`;
       if (c.t === 'o') return `<div class="c op ${cls[i]}" ${pos}>${sym(c.v)}</div>`;
-      const v = valOf(i);
+      const typing = selCell === i && draft !== '', v = typing ? +draft : valOf(i);
       if (!c.blank) return `<div class="c num ${cls[i]}${String(v).length > 2 ? ' long' : ''}" ${pos}>${v}</div>`;
       const notes = v === null && G.notes[i] ? `<span class="notes">${G.notes[i].join(' ')}</span>` : '';
-      return `<button class="c blank ${cls[i]}${v !== null ? ' filled' : ''}${selCell === i ? ' sel' : ''}${G.locked[i] ? ' locked' : ''}${popped === i ? ' pop' : ''}${glow.includes(i) ? ' glow' : ''}${tutCell === i ? ' guide' : ''}${String(v).length > 2 ? ' long' : ''}" data-cell="${i}" ${pos}>${v === null ? notes : v}</button>`;
+      return `<button class="c blank ${cls[i]}${v !== null ? ' filled' : ''}${typing ? ' typing' : ''}${selCell === i ? ' sel' : ''}${G.locked[i] ? ' locked' : ''}${popped === i ? ' pop' : ''}${glow.includes(i) ? ' glow' : ''}${tutCell === i ? ' guide' : ''}${String(v).length > 2 ? ' long' : ''}" data-cell="${i}" ${pos}>${v === null ? notes : v}</button>`;
     }).join('');
     popped = null; glow = [];
     const used = usedTiles();
-    $('#bank').innerHTML = p.bank.map((v, k) => `<button class="tile${used.has(k) ? ' used' : ''}${sel === k ? ' sel' : ''}${G.mode === 'tutorial' && !used.has(k) && v === p.cells[tutCell].v ? ' guide' : ''}" data-tile="${k}" ${used.has(k) ? 'disabled' : ''}>${v}</button>`).join('');
+    $('#bank').hidden = !G.showBank;
+    $('#bank').innerHTML = G.showBank ? p.bank.map((v, k) => `<button class="tile${used.has(k) ? ' used' : ''}" data-tile="${k}" ${used.has(k) ? 'disabled' : ''}>${v}</button>`).join('') : '';
     $('#bUndo').disabled = !G.undo.length; $('#bRedo').disabled = !G.redo.length;
     $('#bNotes').classList.toggle('on', notesMode);
-    $('#bCheck').classList.toggle('on', S.autoCheck);
-    if ($('#hintN')) $('#hintN').textContent = S.hints > 0 ? S.hints : '🪙40';
     drawInfo(); drawTime();
   }
   function drawInfo() {
@@ -122,10 +127,11 @@ const Game = (() => {
       const row = (label, v) => `<div class="race"><span>${label}</span><div class="prog"><i style="width:${v / n * 100}%"></i></div><b>${v}/${n}</b></div>`;
       h = `<div class="grow">${row('😊 ' + t('Kamu', 'You'), me)}${row('🤖 AI ' + G.ai.level, G.ai.filled)}</div>`;
     } else if (G.mode === 'tutorial') {
-      const msg = valOf(2) !== 4 ? t('1) 3 + ? = 7. Ketuk angka 4, lalu ketuk kotak yang berkedip.', '1) 3 + ? = 7. Tap the number 4, then tap the blinking box.')
-        : t('2) 7 − ? = 5. Seret angka 2 ke kotak yang berkedip.', '2) 7 − ? = 5. Drag the number 2 into the blinking box.');
+      const msg = valOf(2) !== 4 ? t('1) 3 + ? = 7. Ketuk kotak berkedip, ketik 4, lalu tekan OK.', '1) 3 + ? = 7. Tap the blinking box, type 4, then press OK.')
+        : t('2) 7 − ? = 5. Ketuk kotak berkedip, ketik 2, lalu OK.', '2) 7 − ? = 5. Tap the blinking box, type 2, then OK.');
       h = `<div class="coach"><img src="assets/mascot.png" alt=""><p>${msg}</p></div>`;
     }
+    else h = `<span class="muted">${t('Isi kotak dengan angka', 'Fill the boxes with numbers')} 1–${maxNum()}</span>`;
     el.innerHTML = h;
   }
   function drawTime() {
@@ -140,18 +146,18 @@ const Game = (() => {
   const restore = s => { [G.place, G.notes] = JSON.parse(s); };
   function record(before) { if (before === snap()) return false; G.undo.push(before); if (G.undo.length > 100) G.undo.shift(); G.redo = []; return true; }
 
-  /* letakkan keping `tile` pada sel `cell`; `from` = sel asal bila digeser */
-  function put(tile, cell, from) {
+  /* isi sel `cell` dengan angka `v`; `from` = sel asal bila digeser */
+  function put(v, cell, from) {
     if (G.done || G.locked[cell] || (from !== undefined && G.locked[from])) return;
     const before = snap(), bad0 = badKeys();
     if (from !== undefined && from !== cell) {
       delete G.place[from];
       if (G.place[cell] !== undefined) G.place[from] = G.place[cell];
     }
-    for (const k in G.place) if (G.place[k] === tile && +k !== cell && +k !== from) delete G.place[k];
-    G.place[cell] = tile; delete G.notes[cell];
-    if (!record(before)) return;
-    popped = cell; sel = selCell = null; showCheck = false;
+    G.place[cell] = v; delete G.notes[cell];
+    draft = ''; sel = selCell = null;
+    if (!record(before)) return draw();
+    popped = cell; showCheck = false;
     Sound.play('place');
     judge(bad0);
   }
@@ -175,10 +181,10 @@ const Game = (() => {
     if (G.mode === 'endless' && G.lives <= 0) return lose('lives');
     if (G.puzzle.eqs.every(e => status(e) === 'ok')) win();
   }
-  function remove(cell) {
+  function remove(cell, keep) {
     if (G.done || G.locked[cell] || G.place[cell] === undefined) return;
     const before = snap(); delete G.place[cell]; record(before);
-    selCell = null; Sound.play('tap'); persist(); draw();
+    if (!keep) selCell = null; draft = ''; Sound.play('tap'); persist(); draw();
   }
   function toggleNote(cell, v) {
     if (G.place[cell] !== undefined) return;
@@ -188,27 +194,38 @@ const Game = (() => {
     if (a.length) G.notes[cell] = a; else delete G.notes[cell];
     record(before); persist(); draw();
   }
+  /* simpan angka yang sedang diketik */
+  function commit() {
+    if (draft === '' || selCell === null) return;
+    const v = +draft, cell = selCell;
+    draft = ''; selCell = null;
+    if (v < 1 || v > maxNum()) { UI.toast(t(`Angka harus 1–${maxNum()}`, `Numbers must be 1–${maxNum()}`)); selCell = cell; return draw(); }
+    if (notesMode && G.place[cell] === undefined) { toggleNote(cell, v); selCell = cell; return draw(); }
+    put(v, cell);
+  }
+  function key(k) {
+    if (!G || G.done) return;
+    if (k === 'ok') return commit();
+    if (selCell === null) return UI.toast(t('Ketuk kotak kosong dulu', 'Tap an empty box first'));
+    if (k === 'del') { if (draft) draft = draft.slice(0, -1); else return remove(selCell, true); }
+    else if (draft.length < String(maxNum()).length && !(draft === '' && k === '0')) draft += k;
+    Sound.play('tap'); draw();
+  }
   function tapTile(k) {
     if (G.done || usedTiles().has(k)) return;
-    if (selCell !== null && G.place[selCell] === undefined) {
-      if (notesMode) return toggleNote(selCell, G.puzzle.bank[k]);
-      return put(k, selCell);
-    }
-    sel = sel === k ? null : k; selCell = null; Sound.play('tap'); draw();
+    if (selCell === null) return UI.toast(t('Ketuk kotak kosong dulu', 'Tap an empty box first'));
+    draft = String(G.puzzle.bank[k]); commit();
   }
   function tapCell(i) {
     if (G.done || G.locked[i]) return;
-    if (sel !== null) {
-      if (notesMode) return toggleNote(i, G.puzzle.bank[sel]);
-      return put(sel, i);
-    }
-    if (G.place[i] !== undefined && selCell === i) return remove(i);
+    if (selCell !== i && draft !== '') { commit(); if (G.done || draft !== '') return; }
+    if (selCell === i && draft !== '') return commit();
     selCell = selCell === i ? null : i; Sound.play('tap'); draw();
   }
   function step(from, to) {
     if (G.done || !from.length) return;
     to.push(snap()); restore(from.pop());
-    sel = selCell = null; showCheck = false; Sound.play('tap'); persist(); draw();
+    sel = selCell = null; draft = ''; showCheck = false; Sound.play('tap'); persist(); draw();
   }
   function hint() {
     if (G.done) return;
@@ -216,23 +233,20 @@ const Game = (() => {
     if (!wrong.length) return;
     if (S.hints > 0) S.hints--; else if (S.coins >= 40) S.coins -= 40; else return UI.toast(t('Koin tidak cukup. Selesaikan misi atau buka peti.', 'Not enough coins. Finish missions or open chests.'));
     const i = wrong.includes(selCell) ? selCell : wrong[0];
-    const same = p.bank.map((v, k) => k).filter(k => p.bank[k] === p.cells[i].v);
-    const used = usedTiles();
-    const tile = same.find(k => !used.has(k)) ?? same.find(k => !Object.keys(G.place).some(c => G.place[c] === k && p.cells[c].v === p.bank[k]));
     const bad0 = badKeys();
     /* hint bersifat permanen: terapkan juga ke seluruh riwayat undo/redo */
-    const apply = (place, notes) => { for (const k in place) if (place[k] === tile) delete place[k]; place[i] = tile; delete notes[i]; };
+    const apply = (place, notes) => { place[i] = p.cells[i].v; delete notes[i]; };
     apply(G.place, G.notes);
     const fix = s => { const [a, b] = JSON.parse(s); apply(a, b); return JSON.stringify([a, b]); };
     G.undo = G.undo.map(fix); G.redo = G.redo.map(fix);
-    G.locked[i] = true; G.hints++; S.stats.hints++; popped = i; sel = selCell = null;
+    G.locked[i] = true; G.hints++; S.stats.hints++; popped = i; sel = selCell = null; draft = '';
     Sound.play('coin'); judge(bad0);
   }
   function solution() {
     UI.confirm(t('Tampilkan solusi?', 'Show the solution?'), t('Puzzle ini tidak akan memberi hadiah.', 'This puzzle will give no reward.'), () => {
-      const p = G.puzzle, free = p.bank.map((v, k) => k);
-      G.place = {}; G.notes = {};
-      p.cells.forEach((c, i) => { if (c.blank) G.place[i] = free.splice(free.findIndex(k => p.bank[k] === c.v), 1)[0]; });
+      const p = G.puzzle;
+      G.place = {}; G.notes = {}; draft = ''; selCell = null;
+      p.cells.forEach((c, i) => { if (c.blank) G.place[i] = c.v; });
       G.solutionUsed = true; G.done = true; G.undo = []; G.redo = [];
       delete S.saves[G.mode];
       if (G.mode === 'endless') { endEndless(); }
@@ -246,6 +260,12 @@ const Game = (() => {
     const st = G.puzzle.eqs.map(status);
     UI.toast(t(`Benar ${st.filter(x => x === 'ok').length}, salah ${st.filter(x => x === 'bad').length}, belum lengkap ${st.filter(x => !x).length}`, `Correct ${st.filter(x => x === 'ok').length}, wrong ${st.filter(x => x === 'bad').length}, incomplete ${st.filter(x => !x).length}`));
     draw();
+  }
+
+  function showChoices() {
+    if (G.done || G.showBank) return;
+    if (S.hints > 0) S.hints--; else if (S.coins >= 40) S.coins -= 40; else return UI.toast(t('Koin tidak cukup. Selesaikan misi atau buka peti.', 'Not enough coins. Finish missions or open chests.'));
+    G.showBank = true; G.hints++; S.stats.hints++; Sound.play('coin'); persist(); draw(); fit();
   }
 
   /* ---------- akhir permainan ---------- */
@@ -340,15 +360,16 @@ const Game = (() => {
     const el = e.target.closest('[data-tile],[data-cell]');
     if (!el || !G || G.done || drag || e.button > 0) return;
     const cell = el.dataset.cell !== undefined ? +el.dataset.cell : undefined;
-    const tile = cell === undefined ? +el.dataset.tile : G.place[cell];
-    drag = { el, cell, tile, x: e.clientX, y: e.clientY, id: e.pointerId, ghost: null };
+    const tile = cell === undefined ? +el.dataset.tile : undefined;
+    const value = cell === undefined ? G.puzzle.bank[tile] : G.place[cell];
+    drag = { el, cell, tile, value, x: e.clientX, y: e.clientY, id: e.pointerId, ghost: null };
     if (cell === undefined && usedTiles().has(tile)) drag = null;
   });
   document.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.ghost) {
-      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9 || drag.tile === undefined || notesMode || G.locked[drag.cell]) return;
-      drag.ghost = document.createElement('div'); drag.ghost.className = 'ghost'; drag.ghost.textContent = G.puzzle.bank[drag.tile];
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9 || drag.value === undefined || notesMode || draft !== '' || G.locked[drag.cell]) return;
+      drag.ghost = document.createElement('div'); drag.ghost.className = 'ghost'; drag.ghost.textContent = drag.value;
       document.body.appendChild(drag.ghost); drag.el.classList.add('dragging');
     }
     drag.ghost.style.transform = `translate(${e.clientX - 28}px,${e.clientY - 64}px)`;
@@ -369,7 +390,7 @@ const Game = (() => {
       d.ghost.remove();
       const tg = cancel ? null : target(e);
       if (tg && tg.id === 'bank') { if (d.cell !== undefined) remove(d.cell); }
-      else if (tg) put(d.tile, +tg.dataset.cell, d.cell);
+      else if (tg) put(d.value, +tg.dataset.cell, d.cell);
       return;
     }
     if (cancel || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 9) return;
@@ -382,14 +403,19 @@ const Game = (() => {
     const el = e.target.closest('[data-tile],[data-cell]');
     if (el) el.dataset.cell !== undefined ? tapCell(+el.dataset.cell) : tapTile(+el.dataset.tile);
   });
+  document.addEventListener('keydown', e => { /* keyboard fisik */
+    if (!G || UI.screen !== 'game' || UI.modalOpen()) return;
+    const k = /^[0-9]$/.test(e.key) ? e.key : e.key === 'Backspace' ? 'del' : e.key === 'Enter' && !e.target.closest('button') ? 'ok' : null;
+    if (k) { e.preventDefault(); key(k); }
+  });
   window.addEventListener('resize', () => { fit(); });
 
   return {
     start, view, mount, restart, next, sym,
     undo: () => step(G.undo, G.redo), redo: () => step(G.redo, G.undo),
     notes() { notesMode = !notesMode; sel = selCell = null; draw(); UI.toast(notesMode ? t('Mode catatan: pilih kotak, lalu ketuk angka', 'Notes mode: pick a box, then tap numbers') : t('Mode isi', 'Fill mode')); },
-    hint, solution,
-    check() { if (S.autoCheck) { S.autoCheck = false; save(); UI.go('game'); UI.toast(t('Auto Check mati. Tombol Periksa tersedia.', 'Auto Check off. A Check button is available.')); } else check(); },
+    hint, solution, key, showChoices,
+    check,
     persist, get state() { return G; }
   };
 })();

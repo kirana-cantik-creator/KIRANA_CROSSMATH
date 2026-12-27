@@ -10,14 +10,15 @@ URL = f'http://127.0.0.1:{srv.server_port}/'
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 errors = []
 
-SOLVE = """(n)=>{const G=Game.state,p=G.puzzle;const out=[];const used=new Set(Object.values(G.place));
- p.cells.forEach((c,i)=>{if(c.blank&&G.place[i]===undefined){const k=p.bank.findIndex((v,k)=>v===c.v&&!used.has(k));used.add(k);out.push([k,i])}});return out.slice(0,n)}"""
-
+SOLVE = """(n)=>{const G=Game.state;return G.puzzle.cells.map((c,i)=>[c.v,i,c.blank]).filter(x=>x[2]&&G.place[x[1]]===undefined).map(x=>[x[0],x[1]]).slice(0,n)}"""
 def act(pg, a, v=None):
     pg.locator(f'[data-act="{a}"]' + (f'[data-v="{v}"]' if v is not None else '')).first.click()
+def typ(pg, v, i):
+    pg.click(f'[data-cell="{i}"]')
+    for d in str(v): act(pg, 'key', d)
+    act(pg, 'key', 'ok')
 def fill(pg, n=999):
-    for k, i in pg.evaluate(SOLVE, n):
-        pg.click(f'[data-tile="{k}"]'); pg.click(f'[data-cell="{i}"]')
+    for v, i in pg.evaluate(SOLVE, n): typ(pg, v, i)
 def shot(pg, name):
     if SHOTS: pg.wait_for_timeout(700); pg.screenshot(path=f'{SHOTS}/{name}.png')
 def state(pg, expr): return pg.evaluate(expr)
@@ -36,22 +37,22 @@ with sync_playwright() as pw:
 
     # classic: undo, redo, drag, catatan, hint, menang
     act(pg, 'classic', 1); pg.wait_for_selector('#board'); shot(pg, '04-game')
-    (k, i), = pg.evaluate(SOLVE, 1)
-    pg.click(f'[data-tile="{k}"]'); pg.click(f'[data-cell="{i}"]')
-    assert state(pg, f'Game.state.place[{i}]') == k
-    act(pg, 'undo'); assert state(pg, f'Game.state.place[{i}]') is None
-    act(pg, 'redo'); assert state(pg, f'Game.state.place[{i}]') == k
+    assert pg.locator('[data-tile]').count() == 0, 'pilihan angka tidak boleh tampil'
+    (v, i), = pg.evaluate(SOLVE, 1); P = f'Game.state.place[{i}]'
+    typ(pg, v, i); assert state(pg, P) == v
+    act(pg, 'undo'); assert state(pg, P) is None
+    act(pg, 'redo'); assert state(pg, P) == v
     act(pg, 'undo')
+    act(pg, 'notes'); typ(pg, v, i); assert state(pg, f'Game.state.notes[{i}]') == [v]; act(pg, 'notes')
+    # bantuan: pilihan angka, seret ke kotak, ungkap 1 jawaban
+    h = state(pg, 'S.hints'); act(pg, 'help'); shot(pg, '18-help'); act(pg, 'choices'); shot(pg, '19-choices')
+    assert state(pg, 'S.hints') == h - 1 and pg.locator('[data-tile]').count() == state(pg, 'Game.state.puzzle.bank.length')
+    k = state(pg, f'Game.state.puzzle.bank.indexOf({v})')
     a = pg.locator(f'[data-tile="{k}"]').bounding_box(); c = pg.locator(f'[data-cell="{i}"]').bounding_box()
     pg.mouse.move(a['x']+20, a['y']+20); pg.mouse.down(); pg.mouse.move(c['x']+c['width']/2, c['y']+c['height']/2+36, steps=8); pg.mouse.up()
-    assert state(pg, f'Game.state.place[{i}]') == k, 'drag gagal'
-    # seret kembali ke bank
-    c = pg.locator(f'[data-cell="{i}"]').bounding_box(); bk = pg.locator('#bank').bounding_box()
-    pg.mouse.move(c['x']+10, c['y']+10); pg.mouse.down(); pg.mouse.move(bk['x']+bk['width']-8, bk['y']+bk['height']/2+36, steps=8); pg.mouse.up()
-    assert state(pg, f'Game.state.place[{i}]') is None, 'seret ke bank gagal'
-    act(pg, 'notes'); pg.click(f'[data-cell="{i}"]'); pg.click(f'[data-tile="{k}"]')
-    assert state(pg, f'(Game.state.notes[{i}]||[]).length') == 1; act(pg, 'notes')
-    h = state(pg, 'S.hints'); act(pg, 'hint'); assert state(pg, 'S.hints') == h - 1
+    assert state(pg, P) == v, 'drag gagal'
+    pg.click(f'[data-cell="{i}"]'); act(pg, 'key', 'del'); assert state(pg, P) is None, 'hapus gagal'
+    h = state(pg, 'S.hints'); act(pg, 'help'); act(pg, 'hint'); assert state(pg, 'S.hints') == h - 1
     # muat ulang: progres tersimpan
     saved = state(pg, 'JSON.stringify(Game.state.place)')
     pg.reload(); pg.wait_for_selector('[data-act="resume"]'); act(pg, 'resume', 'classic')
@@ -87,13 +88,13 @@ with sync_playwright() as pw:
     # endless: menang lalu lanjut, lalu salah sampai nyawa habis
     start('endless', 'easy'); fill(pg); pg.wait_for_selector('#modal.result'); act(pg, 'next')
     assert state(pg, 'Game.state.n') == 2; shot(pg, '10-endless')
-    lost = pg.evaluate("""()=>{for(let a=0;a<400&&!Game.state.done;a++){const G=Game.state,p=G.puzzle;
-      const free=p.bank.map((v,k)=>k);const blanks=p.cells.map((c,i)=>c.blank?i:-1).filter(i=>i>=0);
-      const tile=free[Math.floor(Math.random()*free.length)],cell=blanks[Math.floor(Math.random()*blanks.length)];
-      if(p.bank[tile]===p.cells[cell].v) continue;
-      const q=s=>document.querySelector(s);
-      for(const s of [`[data-tile="${tile}"]`,`[data-cell="${cell}"]`]){const e=q(s);if(!e||e.disabled)break;e.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}))}}
-      return [Game.state.done,Game.state.lives]}""")
+    lost = pg.evaluate("""()=>{const G=Game.state,p=G.puzzle,max=Engine.LEVELS[G.diff].max;
+      const sel=i=>document.querySelector(`[data-cell="${i}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+      const type=(i,v)=>{sel(i);for(const d of [...String(v),'ok'])Game.key(d)};
+      const [first,...rest]=p.cells.map((c,i)=>c.blank?i:-1).filter(i=>i>=0);
+      rest.forEach(i=>{if(G.place[i]===undefined)type(i,p.cells[i].v)});
+      for(let v=1;v<=max&&!G.done;v++) if(v!==p.cells[first].v) type(first,v);
+      return [G.done,G.lives]}""")
     assert lost == [True, 0], lost
     pg.wait_for_selector('#modal.result'); shot(pg, '11-lose'); act(pg, 'home')
     # duel
@@ -104,8 +105,8 @@ with sync_playwright() as pw:
     start('time', 'hard'); shot(pg, '13-time-hard'); state(pg, 'Game.state.time=Game.state.limit-0.2'); pg.wait_for_selector('#modal.result'); act(pg, 'home')
     # latihan master + solusi
     start('practice', 'master'); shot(pg, '14-master')
-    act(pg, 'solution'); act(pg, 'yes')
-    assert state(pg, "Game.state.puzzle.eqs.every(e=>Engine.eqHolds(e.nums.map(i=>{const c=Game.state.puzzle.cells[i];return c.blank?Game.state.puzzle.bank[Game.state.place[i]]:c.v}),e.ops))")
+    act(pg, 'help'); act(pg, 'solution'); act(pg, 'yes')
+    assert state(pg, "Game.state.puzzle.eqs.every(e=>Engine.eqHolds(e.nums.map(i=>{const c=Game.state.puzzle.cells[i];return c.blank?Game.state.place[i]:c.v}),e.ops))")
     act(pg, 'leave')
     # landscape
     pg.set_viewport_size({'width': 780, 'height': 390}); start('practice', 'medium'); shot(pg, '15-landscape'); act(pg, 'leave')

@@ -5,7 +5,7 @@ const DEFAULTS = () => ({
   lang: 'id', theme: 'pink', mode: 'light', numSize: 1, sfx: true, music: false, divSym: '÷', autoCheck: true,
   name: 'Pemain', avatar: 'mascot', onboarded: false, tutorialDone: false,
   coins: 50, xp: 0, hints: 3, chests: 0, winCounter: 0,
-  levelsV: 2, classic: {}, daily: {}, dailyStreak: { n: 0, last: '', best: 0 }, playStreak: { n: 0, last: '', best: 0 },
+  levelsV: 2, inputV: 2, classic: {}, daily: {}, dailyStreak: { n: 0, last: '', best: 0 }, playStreak: { n: 0, last: '', best: 0 },
   login: { last: '', day: 0 },
   missions: { dayKey: '', day: {}, dayClaimed: [], weekKey: '', week: {}, weekClaimed: [] },
   ach: {},
@@ -34,6 +34,7 @@ function load(data) {
     if (s.saves.classic) s.saves.classic.key = conv(s.saves.classic.key);
     s.history.forEach(h => { if (h.m === 'classic') h.k = conv(+h.k); });
   }
+  if (data && !data.inputV) s.saves = {}; // permainan setengah jalan versi lama memakai keping angka
   return s;
 }
 const PER_CAT = 1000, TOTAL = PER_CAT * 6;

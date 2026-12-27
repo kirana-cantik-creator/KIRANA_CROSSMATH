@@ -37,7 +37,7 @@ function check(seed, diff) {
   const blanks = p.cells.filter(c => c.blank);
   assert(blanks.length >= 2);
   assert.deepStrictEqual(blanks.map(c => c.v).sort((a, b) => a - b), p.bank);
-  const s = E.solve(p, 2, 2000000);
+  const s = E.solve(p, 2, 2000000); // tanpa daftar pilihan: semua angka 1..max
   assert(s.count === 1 && !s.aborted, 'tidak unik ' + seed);
   const st = stats[diff] || (stats[diff] = { n: 0, eq: 0, blank: 0, div: 0, three: 0 });
   st.n++; st.eq += p.eqs.length; st.blank += blanks.length;

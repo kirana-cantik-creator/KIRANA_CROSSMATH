@@ -19,7 +19,7 @@ const UI = (() => {
     onboarding() {
       const pages = [
         ['assets/logo.png', t('Selamat datang!', 'Welcome!'), t('Asah otak dengan teka-teki matematika silang.', 'Train your brain with math crossword puzzles.')],
-        ['assets/mascot.png', t('Isi kotak kosong', 'Fill the blanks'), t('Ketuk angka lalu kotaknya, atau seret. Setiap baris dan kolom harus benar. × dan ÷ dihitung lebih dulu.', 'Tap a number then a box, or drag it. Every row and column must be correct. × and ÷ come first.')],
+        ['assets/mascot.png', t('Isi kotak kosong', 'Fill the blanks'), t('Ketuk kotak, ketik angkanya, lalu OK. Setiap baris dan kolom harus benar. × dan ÷ dihitung lebih dulu.', 'Tap a box, type the number, then OK. Every row and column must be correct. × and ÷ come first.')],
         ['assets/mascot.png', t('Kumpulkan hadiah', 'Collect rewards'), t('Koin, bintang, medali, dan streak menantimu setiap hari.', 'Coins, stars, medals and streaks await you every day.')]];
       const p = pages[onbStep];
       return `<div class="center onb"><img src="${p[0]}" alt=""><h2>${p[1]}</h2><p>${p[2]}</p>
@@ -148,7 +148,7 @@ const UI = (() => {
         ${onoff('sfx', t('Suara', 'Sound'))}${onoff('music', t('Musik', 'Music'))}${onoff('autoCheck', 'Auto Check')}
         ${row(t('Akun & Cloud (opsional)', 'Account & Cloud (optional)'), acc)}
         ${btn('tutorial', '❔ ' + t('Ulangi tutorial', 'Replay tutorial'), 'soft')}${btn('reset', '🗑 ' + t('Reset progres', 'Reset progress'), 'danger')}
-        <p class="copy">KIRANA CROSSMATH v1.1<br>Developer & © KIRANA CANTIK</p></div>`;
+        <p class="copy">KIRANA CROSSMATH v1.2<br>Developer & © KIRANA CANTIK</p></div>`;
     }
   };
   function setup(icon, name, desc, extra) {
@@ -289,7 +289,10 @@ const UI = (() => {
     restart: () => { closeModal(); Game.restart(); },
     again: () => { const r = modalInfo; closeModal(); Game.start({ mode: r.mode, diff: r.diff, key: r.key, ai: r.ai || (Game.state.ai && Game.state.ai.level), restart: true }); },
     next: () => { closeModal(); Game.next(); },
-    undo: () => Game.undo(), redo: () => Game.redo(), notes: () => Game.notes(), hint: () => Game.hint(), check: () => Game.check(), solution: () => Game.solution()
+    undo: () => Game.undo(), redo: () => Game.redo(), notes: () => Game.notes(), hint: () => { closeModal(); Game.hint(); }, check: () => { closeModal(); Game.check(); }, solution: () => { closeModal(); Game.solution(); },
+    key: v => Game.key(v), choices: () => { closeModal(); Game.showChoices(); },
+    help: () => { const g = Game.state, cost = S.hints > 0 ? `💡 ${S.hints}` : '🪙 40'; if (g.done) return;
+      modal(`<h2>💡 ${t('Menu Bantuan', 'Help Menu')}</h2>${g.showBank ? '' : btn('choices', `🔢 ${t('Tampilkan pilihan angka', 'Show number choices')} (${cost})`, 'soft')}${btn('hint', `✨ ${t('Ungkap 1 jawaban', 'Reveal 1 answer')} (${cost})`, 'soft')}${btn('check', '🔍 ' + t('Periksa jawaban', 'Check answers'), 'soft')}${btn('solution', '🔑 ' + t('Lihat solusi', 'Show solution'), 'soft')}${btn('close', t('Tutup', 'Close'), 'ghostbtn')}`); }
   };
 
   document.addEventListener('click', e => {

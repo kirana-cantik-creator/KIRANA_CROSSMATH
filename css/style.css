@@ -160,3 +160,14 @@ body[data-mode=dark] .c.blank.filled{color:#e9d5ff}
 }
 @media (max-height:640px){.tile{min-width:40px;height:40px}.tool span{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+/* papan angka */
+#pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.key{height:44px;border-radius:13px;background:var(--card);box-shadow:0 3px 0 var(--line);font-weight:900;font-size:20px}
+.key:active{transform:translateY(3px)}
+.key.alt{grid-column:span 2}
+.key.ok{grid-column:span 3;background:linear-gradient(135deg,var(--a),var(--b));color:#fff}
+#bank[hidden]{display:none}
+#bank:not([hidden]){min-height:0;max-height:13vh}
+.c.blank.typing{border:3px solid var(--a);background:var(--card);color:var(--a)}
+@media (max-height:700px){.key{height:36px;font-size:18px}}

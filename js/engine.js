@@ -24,12 +24,12 @@ function makeRng(seed) {
 }
 
 const LEVELS = {
-  beginner: { eqs: [3, 3],   ops: ['+', '-'],           max: 15,  blank: .40, p3: 0,   w: 9,  h: 9,  spb: 25 },
-  easy:     { eqs: [4, 4],   ops: ['+', '-', '*'],      max: 30,  blank: .45, p3: 0,   w: 9,  h: 11, spb: 22 },
-  medium:   { eqs: [5, 6],   ops: ['+', '-', '*', '/'], max: 50,  blank: .48, p3: 0,   w: 11, h: 11, spb: 22 },
-  hard:     { eqs: [7, 8],   ops: ['+', '-', '*', '/'], max: 100, blank: .52, p3: .2,  w: 11, h: 13, spb: 24 },
-  expert:   { eqs: [8, 10],  ops: ['+', '-', '*', '/'], max: 150, blank: .55, p3: .3,  w: 11, h: 15, spb: 28 },
-  master:   { eqs: [10, 12], ops: ['+', '-', '*', '/'], max: 200, blank: .60, p3: .4,  w: 11, h: 17, spb: 30 }
+  beginner: { eqs: [3, 3],   ops: ['+', '-'],           max: 15,  blank: .50, p3: 0,   w: 9,  h: 9,  spb: 35 },
+  easy:     { eqs: [4, 4],   ops: ['+', '-', '*'],      max: 30,  blank: .55, p3: 0,   w: 9,  h: 11, spb: 35 },
+  medium:   { eqs: [5, 6],   ops: ['+', '-', '*', '/'], max: 50,  blank: .60, p3: 0,   w: 11, h: 11, spb: 40 },
+  hard:     { eqs: [7, 8],   ops: ['+', '-', '*', '/'], max: 100, blank: .65, p3: .2,  w: 11, h: 13, spb: 45 },
+  expert:   { eqs: [8, 10],  ops: ['+', '-', '*', '/'], max: 150, blank: .70, p3: .3,  w: 11, h: 15, spb: 55 },
+  master:   { eqs: [10, 12], ops: ['+', '-', '*', '/'], max: 200, blank: .75, p3: .4,  w: 11, h: 17, spb: 60 }
 };
 const DIFFS = Object.keys(LEVELS);
 
@@ -180,48 +180,46 @@ function eqHolds(vals, ops) {
   return evaluate(vals.slice(0, -1), ops) === vals[vals.length - 1];
 }
 
-/* Hitung jumlah solusi (maks `limit`) untuk sel kosong dengan stok angka `bank`.
-   Mengembalikan {count, solutions, aborted}. */
+/* Hitung jumlah solusi (maks `limit`) bila pemain BEBAS mengetik angka 1..max
+   (tanpa daftar pilihan jawaban). Mengembalikan {count, solutions, aborted}. */
 function solve(puzzle, limit, maxNodes) {
-  limit = limit || 2; maxNodes = maxNodes || 200000;
+  limit = limit || 2; maxNodes = maxNodes || 20000;
+  const max = LEVELS[puzzle.diff].max;
   const vals = puzzle.cells.map(c => c.t === 'n' && !c.blank ? c.v : null);
-  const blanks = [];
-  puzzle.cells.forEach((c, i) => { if (c.t === 'n' && c.blank) blanks.push(i); });
-  const stock = new Map();
-  for (const v of puzzle.bank) stock.set(v, (stock.get(v) || 0) + 1);
-  const eqOf = puzzle.cells.map(() => []);
-  puzzle.eqs.forEach(e => e.nums.forEach(i => eqOf[i].push(e)));
   let count = 0, nodes = 0, aborted = false;
   const solutions = [];
+  const holds = e => eqHolds(e.nums.map(j => vals[j]), e.ops);
+  const unknown = e => e.nums.filter(j => vals[j] === null);
 
-  const fits = (i, v) => {
-    vals[i] = v;
-    let ok = true;
-    for (const e of eqOf[i]) {
-      if (e.nums.every(j => vals[j] !== null) && !eqHolds(e.nums.map(j => vals[j]), e.ops)) { ok = false; break; }
-    }
+  /* semua nilai yang membuat persamaan dengan satu kotak kosong jadi benar */
+  function candidates(e, i) {
+    const out = [];
+    for (let v = 1; v <= max; v++) { vals[i] = v; if (holds(e)) out.push(v); }
     vals[i] = null;
-    return ok;
-  };
-
-  (function rec(left) {
+    return out;
+  }
+  (function rec() {
     if (count >= limit || aborted) return;
-    if (!left) { count++; solutions.push(vals.slice()); return; }
-    let best = -1, cand = null;
-    for (const i of blanks) {
-      if (vals[i] !== null) continue;
-      const list = [];
-      for (const [v, n] of stock) if (n > 0 && fits(i, v)) list.push(v);
-      if (!cand || list.length < cand.length) { best = i; cand = list; }
-      if (list.length <= 1) break;
+    let pick = -1, list = null, pair = null;
+    for (const e of puzzle.eqs) {
+      const u = unknown(e);
+      if (!u.length) { if (!holds(e)) return; continue; }
+      if (u.length === 1) {
+        const c = candidates(e, u[0]);
+        if (!list || c.length < list.length) { pick = u[0]; list = c; }
+        if (c.length < 2) break;
+      } else if (!pair || u.length < pair.length) pair = u;
     }
-    for (const v of cand) {
+    if (!list) {
+      if (!pair) { count++; solutions.push(vals.slice()); return; }
+      pick = pair[0]; list = Array.from({ length: max }, (_, k) => k + 1);
+    }
+    for (const v of list) {
       if (++nodes > maxNodes) { aborted = true; return; }
-      vals[best] = v; stock.set(v, stock.get(v) - 1);
-      rec(left - 1);
-      vals[best] = null; stock.set(v, stock.get(v) + 1);
+      vals[pick] = v; rec(); vals[pick] = null;
+      if (count >= limit || aborted) return;
     }
-  })(blanks.length);
+  })();
   return { count, solutions, aborted };
 }
 
@@ -230,22 +228,21 @@ function makeBlanks(rng, puzzle, ratio) {
   const nums = rng.shuffle(puzzle.cells.map((c, i) => [c, i]).filter(x => x[0].t === 'n').map(x => x[1]));
   const target = Math.max(2, Math.round(nums.length * ratio));
   let made = 0;
-  puzzle.bank = [];
-  // tahap 1: setiap persamaan wajib punya kotak kosong; tahap 2: tambah sampai target
   const tryBlank = i => {
     const c = puzzle.cells[i];
     if (c.blank) return false;
-    c.blank = true; puzzle.bank.push(c.v);
-    const s = solve(puzzle, 2, 4000);
+    c.blank = true;
+    const s = solve(puzzle, 2, 600);
     if (s.count === 1 && !s.aborted) { made++; return true; }
-    c.blank = false; puzzle.bank.pop(); return false;
+    c.blank = false; return false;
   };
+  // tahap 1: setiap persamaan wajib punya kotak kosong; tahap 2: tambah sampai target
   for (const e of rng.shuffle(puzzle.eqs.slice())) {
     if (e.nums.some(i => puzzle.cells[i].blank)) continue;
     rng.shuffle(e.nums.slice()).some(tryBlank);
   }
   for (const i of nums) { if (made >= target) break; tryBlank(i); }
-  puzzle.bank.sort((a, b) => a - b);
+  puzzle.bank = puzzle.cells.filter(c => c.blank).map(c => c.v).sort((a, b) => a - b);
   return made;
 }
 
@@ -260,8 +257,9 @@ function generate(seed, diff) {
     if (i >= 6 || p.eqs.length >= cfg.eqs[0] + (cfg.eqs[1] - cfg.eqs[0] >> 1)) break;
   }
   if (!best) throw new Error('generator gagal: ' + seed);
+  best.diff = diff;
   makeBlanks(rng, best, cfg.blank);
-  const check = solve(best, 2, 400000);
+  const check = solve(best, 2, 200000);
   if (check.count !== 1) throw new Error('puzzle tidak unik: ' + seed);
   best.seed = String(seed); best.diff = diff;
   return best;

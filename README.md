@@ -49,7 +49,7 @@ Catatan: skor dikirim dari perangkat pemain sehingga bisa dimanipulasi; jangan d
 
 ## Aturan permainan
 - × dan ÷ dihitung sebelum + dan −. Hasil bagi selalu bulat.
-- Setiap angka pilihan dipakai tepat satu kali; setiap puzzle hanya punya satu solusi.
+- Pemain mengetik sendiri angkanya (1 sampai batas tingkat); setiap puzzle hanya punya satu solusi. Pilihan angka ada di menu Bantuan.
 - Bintang 3: tanpa hint dan maksimal 1 salah; 2: maksimal 1 hint dan 3 salah.
 - Classic: 6.000 level (Beginner–Master, masing-masing 1.000).
 
